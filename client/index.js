@@ -133,17 +133,21 @@ function renderFilter(html, context) {
     // a template's content is inert: no image in the body loads while it is painted
     const tpl = document.createElement('template');
     tpl.innerHTML = html;
-    const painted = paintBody(tpl.content || tpl, found.segments, key => classFor(context.charId, key));
+    const reg = cardRegistry(doc, context.charId);
+    const painted = paintBody(tpl.content || tpl, found.segments, key => classFor(context.charId, key), key => reg[key]?.color);
     return painted ? tpl.innerHTML : undefined;
 }
 
 // Adding or removing a render hook rebuilds the open conversation's rows once (guide, "The
-// conversation's hooks"): how a change to who says what reaches rows already drawn. A colour or
-// gradient change needs none of this; the stylesheet repaints it.
+// conversation's hooks"): how a change to who says what reaches rows already drawn. A gradient
+// change needs none of this; the stylesheet repaints it. A colour change redraws the rows
+// (ctx.messages.repaint) only so each quote's color attribute follows.
+// Priority 1: ahead of filters at the default 0, so one that reads the drawn body for its colours
+// (Breeze TTS's speech rules, which load before this by id) sees each quote's colour.
 function repaint() {
     unhook?.();
     unhook = null;
-    if (setting('enabled') !== false) unhook = ctx.hooks.add('message.render', renderFilter);
+    if (setting('enabled') !== false) unhook = ctx.hooks.add('message.render', renderFilter, { priority: 1 });
 }
 
 // ---------- the window: the card's speakers ----------
@@ -266,10 +270,12 @@ function drawWindow() {
 function wireWindow(body) {
     const rowOf = (el) => el.closest('.dc-row');
     const regNow = () => cardRegistry(doc, currentCharId);
-    const changed = ({ attribution = false } = {}) => {
+    // once per committed change; a colour dragged live waits for its commit
+    const changed = ({ attribution = false, recoloured = false } = {}) => {
         refreshStyles();
         saveSoon();
         if (attribution) repaint();
+        else if (recoloured) ctx.messages.repaint?.(); // api 2.12; older cores redraw on the next render
     };
     // a gradient's preview follows the drag; the speakers' stylesheet with it
     const showPreview = (row, entry) => {
@@ -362,7 +368,7 @@ function wireWindow(body) {
         const entry = key ? reg[key] : null;
         if (!entry) return;
         switch (el.dataset.dc) {
-            case 'color': updateEntry(reg, key, { color: el.value }); changed(); break;
+            case 'color': updateEntry(reg, key, { color: el.value }); changed({ recoloured: true }); break;
             case 'stop': case 'angle': case 'speed': changed(); drawWindow(); break;
             case 'gtype': {
                 const g = editGradient(entry.gradient, { kind: 'type', value: el.value });
@@ -387,7 +393,7 @@ function wireWindow(body) {
                 else if (v === 'custom') next = { ...entry, gradient: entry.gradient || startGradient(entry), gradientPreset: '' };
                 else next = { ...applyPreset(entry, v), gradientPreset: v };
                 updateEntry(reg, key, next);
-                changed();
+                changed({ recoloured: reg[key]?.color !== entry.color });
                 drawWindow();
                 break;
             }
@@ -422,7 +428,7 @@ function wireWindow(body) {
         } else if (btn.dataset.dc === 'recolor') {
             if (!Object.keys(reg).length) return;
             recolorAll(reg, paletteOpts());
-            changed();
+            changed({ recoloured: true });
             drawWindow();
         }
     });

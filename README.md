@@ -38,6 +38,15 @@ Settings > Extensions > Dialogue Colors: on/off, the palette for new speakers (1
 including three for colour-blind readers), whether narration and thoughts (`*like this*`) are coloured or only quotes, which marks count as
 narration (`*` by default), and whether gradients move.
 
+### With Breeze TTS
+
+Sigma's bundled **Breeze TTS** can read each quote in its speaker's voice using its **Speaker
+Colours** speech rules. Dialogue Colors puts each quote's colour where those rules can read it,
+but it passes only the colour, not who it belongs to. Breeze still has to know whose colour is
+whose: under **Heard in this chat** in Breeze's window, give each person the same colour they have
+here (a close colour works too). When you change a speaker's colour here, change it in Breeze as
+well. A speaker with a gradient is matched by their first colour.
+
 ### Not in this version
 
 The original's LLM engine (asking the model to write `<font>` tags), LLM speaker verification,

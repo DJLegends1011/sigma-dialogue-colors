@@ -162,6 +162,26 @@ test('a reply\'s quotes and actions go to the right speakers, and the body\'s el
     assert.equal(root.querySelector('code').innerHTML.includes('dc-'), false);
 });
 
+test('each painted quote carries its speaker\'s colour as a color attribute, for Breeze TTS\'s rules', async () => {
+    const { createElement } = await import(kit('mini-dom.mjs'));
+    const reg = Object.create(null);
+    addSpeaker(reg, 'Alice');
+    addSpeaker(reg, 'Bob');
+    reg.alice.color = '#E06C75';
+    const root = createElement('div');
+    root.innerHTML = BODY;
+    paintBody(root, attribute(TEXT, 'Alice', reg), key => `dc-s-${key}`, key => (key === 'bob' ? 'url(x)' : reg[key]?.color));
+    const quotes = root.querySelectorAll('.cl-quote');
+    assert.equal(quotes[0].getAttribute('color'), '#e06c75', 'hex, lowercased');
+    assert.ok(quotes[0].classList.contains('dc-s-alice'), 'the class stays');
+    assert.ok(quotes[1].classList.contains('dc-s-bob'));
+    assert.equal(quotes[1].getAttribute('color'), null, 'nothing that is not #rrggbb');
+    const plain = createElement('div');
+    plain.innerHTML = BODY;
+    paintBody(plain, attribute(TEXT, 'Alice', reg), key => `dc-s-${key}`);
+    assert.equal(plain.querySelector('.cl-quote').getAttribute('color'), null, 'no colorFor, no attribute');
+});
+
 test('a reassigned line beats the guess; quotes only when the thought marks are empty', async () => {
     const { createElement } = await import(kit('mini-dom.mjs'));
     const reg = Object.create(null);
@@ -211,7 +231,7 @@ test('in Σ: the extension boots, paints a rendered reply through message.render
         const message = { name: 'Alice', is_user: false, mes: TEXT };
         // Bob is a side character: added by hand, as the window's Add does
         const out = page.registry.runFilter('message.render', BODY, { chatId: 'chat-1', charId: 'card-1', seq: 1, messageId: 1, message, format: s => s });
-        assert.match(out, /class="cl-quote dc-q dc-s-[0-9a-f]{8}"/, 'Alice\'s quote is painted');
+        assert.match(out, /class="cl-quote dc-q dc-s-[0-9a-f]{8}" color="#[0-9a-f]{6}"/, 'Alice\'s quote is painted, its colour on it for Breeze');
         const style = page.document.body.querySelector('#dc-speaker-styles');
         assert.ok(style, 'the stylesheet is on the page');
         assert.match(style.textContent, /\.dc-s-[0-9a-f]{8} \{ color: #[0-9a-f]{6};/);
