@@ -9,6 +9,7 @@ import { addSpeaker, applyPreset, buildStylesheet, editGradient, startGradient, 
 import { cardRegistry, emptyDoc, normalizeDoc, overridesFor, setOverrides, updateEntry } from '../client/core/store.js';
 import { attribute, expandNames, paintBody } from '../client/core/paint.js';
 import { colorDistanceOklab } from '../client/vendor/dialogue-colors/gradients.js';
+import { parseColorText } from '../client/core/colors.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const extDir = path.resolve(here, '..');
@@ -90,6 +91,29 @@ test('a gradient of the reader\'s own: up to five colours spread evenly, shape, 
 });
 
 // ---------- the document ----------
+
+test('a typed colour: hex, rgb(), hsl() or a name becomes #rrggbb; anything else is refused', () => {
+    const names = { teal: '#008080', rebeccapurple: '#663399' };
+    const read = (s) => parseColorText(s, (n) => names[n] ?? null);
+    assert.equal(read('#FF8800'), '#ff8800');
+    assert.equal(read('ff8800'), '#ff8800');
+    assert.equal(read(' #f80 '), '#ff8800');
+    assert.equal(read('#ff880080'), '#ff8800', 'alpha is dropped');
+    assert.equal(read('#f808'), '#ff8800');
+    assert.equal(read('rgb(255, 136, 0)'), '#ff8800');
+    assert.equal(read('RGBA(255 136 0 / 0.5)'), '#ff8800');
+    assert.equal(read('255, 136, 0'), '#ff8800');
+    assert.equal(read('rgb(100%, 0%, 0%)'), '#ff0000');
+    assert.equal(read('rgb(300, -5, 0)'), '#ff0000', 'channels clamp');
+    assert.equal(read('hsl(32, 100%, 50%)'), '#ff8800');
+    assert.equal(read('hsl(120deg 100% 25%)'), '#008000');
+    assert.equal(read('Teal'), '#008080');
+    assert.equal(read('RebeccaPurple'), '#663399');
+    for (const bad of ['', '   ', '#12', '#12345', 'rgb(1, 2)', 'rgb(a, b, c)', 'notacolour', 'url(x)', '#ggg', 'x'.repeat(70)]) {
+        assert.equal(read(bad), null, bad);
+    }
+    assert.equal(parseColorText('teal'), null, 'names only with a resolver');
+});
 
 test('the stored document keeps good rows and drops the rest', () => {
     const doc = normalizeDoc({
