@@ -9,6 +9,7 @@ import {
     editGradient, randomGradient, recolorAll, resolveKey, speakerClass, startGradient,
 } from './core/registry.js';
 import { attribute, expandNames, paintBody } from './core/paint.js';
+import { parseColorText } from './core/colors.js';
 import { buildGradientCss, normalizeGradient } from './vendor/dialogue-colors/gradients.js';
 
 const ID = 'dialogue-colors';
@@ -27,6 +28,21 @@ let currentCharId = null;
 let windowBody = null;
 
 const esc = (s) => ctx.CoreAPI.escapeHtml(String(s ?? ''));
+
+// a colour name as this browser reads it ("teal" → #008080); null for anything it doesn't
+let nameCanvas = null;
+function cssNameToHex(name) {
+    nameCanvas ||= document.createElement('canvas').getContext('2d');
+    if (!nameCanvas) return null;
+    nameCanvas.fillStyle = '#000001';
+    nameCanvas.fillStyle = name;
+    const v = String(nameCanvas.fillStyle);
+    return v === '#000001' ? null : v;
+}
+
+// the text box beside a swatch: phones' own pickers have no hex, RGB or eyedropper
+const codeBox = (kind, value, label, i = null) =>
+    `<input type="text" class="cl-cwin-input is-code dc-code" data-dc-code="${kind}"${i === null ? '' : ` data-i="${i}"`} value="${esc(value)}" maxlength="60" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="done" aria-label="${esc(label)} as a code" title="A hex code (#ff8800), rgb(255, 136, 0), hsl(32, 100%, 50%) or a colour name">`;
 const setting = (k) => ctx.settings.get(k);
 const charOf = (charId) => (charId ? ctx.CoreAPI.getCharacterById?.(charId) : null) || null;
 const classFor = (charId, key) => speakerClass(`${charId || '_'}\u0001${key}`, ctx.messages.digest);
@@ -143,6 +159,7 @@ function editorHtml(entry, g) {
     const stops = g.stops.map((st, i) => `
         <span class="dc-stop">
             <input type="color" class="dc-color" data-dc="stop" data-i="${i}" value="${esc(st.color)}" aria-label="Gradient colour ${i + 2}">
+            ${codeBox('stop', st.color, `Gradient colour ${i + 2}`, i)}
             ${g.stops.length > 1 ? `<button type="button" class="dc-stop-drop" data-dc="drop" data-i="${i}" title="Remove this colour" aria-label="Remove colour ${i + 2}"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>` : ''}
         </span>`).join('');
     const angled = g.type !== 'radial';
@@ -152,7 +169,7 @@ function editorHtml(entry, g) {
             <div class="cl-cwin-field">
                 <span class="cl-cwin-field-label">Colours</span>
                 <span class="dc-stops">
-                    <span class="dc-stop"><input type="color" class="dc-color" data-dc="color" value="${esc(entry.color)}" aria-label="Gradient colour 1 (the speaker's colour)" title="The speaker's colour"></span>
+                    <span class="dc-stop"><input type="color" class="dc-color" data-dc="color" value="${esc(entry.color)}" aria-label="Gradient colour 1 (the speaker's colour)" title="The speaker's colour">${codeBox('color', entry.color, 'Gradient colour 1')}</span>
                     ${stops}
                     ${g.stops.length < MAX_OWN_STOPS ? '<button type="button" class="cl-cwin-btn-text dc-stop-add" data-dc="add-stop" title="Add a colour" aria-label="Add a colour"><i class="fa-solid fa-plus" aria-hidden="true"></i></button>' : ''}
                 </span>
@@ -187,7 +204,10 @@ function rowHtml(key, entry) {
     return `
         <div class="cl-cwin-block dc-row" data-key="${esc(key)}">
             <div class="dc-row-head">
-                <input type="color" class="dc-color" data-dc="color" value="${esc(entry.color)}" title="Colour" aria-label="${esc(entry.name)}'s colour">
+                <span class="dc-pick">
+                    <input type="color" class="dc-color" data-dc="color" value="${esc(entry.color)}" title="Colour" aria-label="${esc(entry.name)}'s colour">
+                    ${codeBox('color', entry.color, `${entry.name}'s colour`)}
+                </span>
                 <span class="dc-name dc-preview ${esc(classFor(currentCharId, key))}">${esc(entry.name)}${entry.persona ? ' <span class="cl-cwin-dim">(you)</span>' : ''}</span>
                 <button type="button" class="cl-cwin-btn-text" data-dc="more" aria-expanded="false" title="Aliases, gradient and more"><i class="fa-solid fa-sliders" aria-hidden="true"></i></button>
             </div>
@@ -256,7 +276,55 @@ function wireWindow(body) {
         const box = row?.querySelector('.dc-grad-preview');
         if (box) box.style.backgroundImage = buildGradientCss(entry) || entry.color;
         for (const pick of row?.querySelectorAll('[data-dc="color"]') || []) if (pick.value !== entry.color) pick.value = entry.color;
+        for (const code of row?.querySelectorAll('[data-dc-code="color"]') || []) showCode(code, entry.color);
     };
+    // a code box follows its swatch, except the one being typed in
+    const showCode = (code, hex) => {
+        if (!code || code === document.activeElement) return;
+        code.value = hex;
+        code.classList.remove('is-invalid');
+        code.removeAttribute('aria-invalid');
+    };
+    const pickOf = (code) => code.parentElement?.querySelector('input[type="color"]');
+    // a typed colour drives its swatch, so it takes the swatch's own path: live on input, saved on change
+    const fromCode = (code, type) => {
+        const hex = parseColorText(code.value, cssNameToHex);
+        const bad = !hex && code.value.trim() !== '';
+        code.classList.toggle('is-invalid', bad);
+        if (bad) code.setAttribute('aria-invalid', 'true'); else code.removeAttribute('aria-invalid');
+        const pick = pickOf(code);
+        if (!pick) return;
+        if (!hex) {
+            // left or entered with no colour in it: back to the last saved colour. Typing previews
+            // as it goes ("#123" on the way to "#12345"), so the swatch may hold an unsaved preview:
+            // undo it through the swatch's live path rather than save a colour nobody picked
+            if (type === 'change') {
+                const was = code.dataset.committed || pick.value;
+                if (pick.value !== was) {
+                    pick.value = was;
+                    pick.dispatchEvent(new Event('input', { bubbles: true }));
+                }
+                code.value = was;
+                code.classList.remove('is-invalid');
+                code.removeAttribute('aria-invalid');
+            }
+            return;
+        }
+        if (type === 'input' && pick.value === hex) return;
+        pick.value = hex;
+        pick.dispatchEvent(new Event(type, { bubbles: true }));
+        if (type === 'change') {
+            code.dataset.committed = hex;
+            if (code.isConnected) code.value = hex;
+        }
+    };
+    // the colour a box starts from: what its swatch holds (and the document saved) when typing begins
+    body.addEventListener('focusin', (e) => {
+        const code = e.target;
+        if (!code.classList?.contains('dc-code')) return;
+        const pick = pickOf(code);
+        if (pick) code.dataset.committed = pick.value;
+    });
     const gradientChange = (el) => {
         const d = el.dataset.dc;
         if (d === 'stop') return { kind: 'stop', index: Number(el.dataset.i), color: el.value };
@@ -265,6 +333,8 @@ function wireWindow(body) {
     };
     body.addEventListener('input', (e) => {
         const el = e.target;
+        if (el.classList?.contains('dc-code')) { fromCode(el, 'input'); return; }
+        if (el.type === 'color') showCode(el.parentElement?.querySelector('.dc-code'), el.value);
         const row = rowOf(el);
         const key = row?.dataset.key;
         const reg = regNow();
@@ -286,6 +356,7 @@ function wireWindow(body) {
     });
     body.addEventListener('change', (e) => {
         const el = e.target;
+        if (el.classList?.contains('dc-code')) { fromCode(el, 'change'); return; }
         const key = rowOf(el)?.dataset.key;
         const reg = regNow();
         const entry = key ? reg[key] : null;

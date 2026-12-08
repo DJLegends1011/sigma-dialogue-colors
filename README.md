@@ -22,7 +22,9 @@ by platberlitz. Its speaker heuristics come along unchanged.
   line nobody can be matched to takes the message's own speaker.
 - **Keeps a speaker list per character card.** A name is added with a palette colour the first
   time it speaks. Add side characters yourself in the **Dialogue Colors** window (the palette
-  button in the conversation). There you can also change a colour, make your own gradient (up to five
+  button in the conversation). There you can also change a colour (with the picker, or by typing a
+  hex code, `rgb()`, `hsl()` or a colour name in the box beside it, which is the way to an exact
+  colour on a phone, whose picker has only sliders), make your own gradient (up to five
   colours, linear, radial or sweep, any direction, animated at the speed you like), start from
   one of 37 presets or a random one, make a speaker bold, and give nicknames ("Also called"),
   which count as the same speaker.
