@@ -295,9 +295,16 @@ function wireWindow(body) {
         const pick = pickOf(code);
         if (!pick) return;
         if (!hex) {
-            // left or entered with no colour in it: back to the colour the swatch holds
+            // left or entered with no colour in it: back to the last saved colour. Typing previews
+            // as it goes ("#123" on the way to "#12345"), so the swatch may hold an unsaved preview:
+            // undo it through the swatch's live path rather than save a colour nobody picked
             if (type === 'change') {
-                code.value = pick.value;
+                const was = code.dataset.committed || pick.value;
+                if (pick.value !== was) {
+                    pick.value = was;
+                    pick.dispatchEvent(new Event('input', { bubbles: true }));
+                }
+                code.value = was;
                 code.classList.remove('is-invalid');
                 code.removeAttribute('aria-invalid');
             }
@@ -306,8 +313,18 @@ function wireWindow(body) {
         if (type === 'input' && pick.value === hex) return;
         pick.value = hex;
         pick.dispatchEvent(new Event(type, { bubbles: true }));
-        if (type === 'change' && code.isConnected) code.value = hex;
+        if (type === 'change') {
+            code.dataset.committed = hex;
+            if (code.isConnected) code.value = hex;
+        }
     };
+    // the colour a box starts from: what its swatch holds (and the document saved) when typing begins
+    body.addEventListener('focusin', (e) => {
+        const code = e.target;
+        if (!code.classList?.contains('dc-code')) return;
+        const pick = pickOf(code);
+        if (pick) code.dataset.committed = pick.value;
+    });
     const gradientChange = (el) => {
         const d = el.dataset.dc;
         if (d === 'stop') return { kind: 'stop', index: Number(el.dataset.i), color: el.value };
