@@ -239,6 +239,38 @@ test('in Σ: the extension boots, paints a rendered reply through message.render
             if (r?.status === 200) saved = r.body;
         }
         assert.ok(saved?.cards?.['card-1']?.alice, `the card's table is stored: ${JSON.stringify(saved)}`);
+
+        // the colour box: a valid prefix ("#123") previews on the way to an invalid "#12345"; leaving
+        // the box rolls the preview back to the saved colour instead of showing an unsaved one
+        page.registry.fireEvent('conversation.changed', { chatId: 'chat-1', charId: 'card-1' });
+        const win = page.host.getChatWindows().find(w => w.id === 'dialogue-colors:speakers' || w.id === 'speakers' || String(w.id).endsWith('speakers'));
+        assert.ok(win, 'the speakers window is registered');
+        const pane = page.document.createElement('div');
+        page.document.body.appendChild(pane);
+        // the kit's DOM has no isConnected; the window draws only into a connected root
+        const createEl = page.document.createElement;
+        page.document.createElement = (...args) => Object.assign(createEl.apply(page.document, args), { isConnected: true });
+        try { win.render(pane, { chatId: 'chat-1', character: { id: 'card-1' } }); } finally { page.document.createElement = createEl; }
+        const code = pane.querySelector('.dc-row[data-key="alice"] .dc-row-head .dc-code');
+        const pick = pane.querySelector('.dc-row[data-key="alice"] .dc-row-head [data-dc="color"]');
+        assert.ok(code && pick, 'Alice\'s row has a swatch and a code box');
+        const savedColor = pick.value;
+        const sheet = () => page.document.body.querySelector('#dc-speaker-styles').textContent;
+        code.dispatchEvent({ type: 'focusin', bubbles: true });
+        for (const typed of ['#1', '#12', '#123', '#1234', '#12345']) { code.value = typed; code.dispatchEvent({ type: 'input', bubbles: true }); }
+        assert.equal(pick.value, '#112233', 'the valid prefix previews');
+        assert.match(sheet(), /#112233/);
+        code.dispatchEvent({ type: 'change', bubbles: true });
+        assert.equal(pick.value, savedColor, 'the swatch is back on the saved colour');
+        assert.equal(code.value, savedColor, 'and so is the box');
+        assert.doesNotMatch(sheet(), /#112233/, 'no unsaved preview left in the stylesheet');
+        // a valid entry still commits
+        code.dispatchEvent({ type: 'focusin', bubbles: true });
+        code.value = 'rgb(255, 136, 0)';
+        code.dispatchEvent({ type: 'input', bubbles: true });
+        code.dispatchEvent({ type: 'change', bubbles: true });
+        assert.equal(pick.value, '#ff8800');
+        assert.match(sheet(), /#ff8800/);
     } finally {
         await page?.CoreAPI && new Promise(r => setTimeout(r, 50));
         page?.close();
