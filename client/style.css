@@ -24,6 +24,9 @@
 }
 .dc-color::-webkit-color-swatch-wrapper { padding: 2px; }
 .dc-color::-webkit-color-swatch { border: none; border-radius: calc(var(--radius-sm) - 2px); }
+/* a swatch and its code box (hex, rgb(), hsl() or a name): phones' pickers only have sliders */
+.dc-pick { display: inline-flex; align-items: center; gap: var(--space-2xs); flex: none; }
+.dc-win .dc-code { inline-size: 7.5em; flex: none; }
 .dc-row-more { display: flex; flex-direction: column; gap: var(--space-xs); padding-top: var(--space-xs); }
 .dc-row-verbs, .dc-foot { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--space-xs); }
 .dc-add { display: flex; gap: var(--space-xs); min-width: 0; }
@@ -33,16 +36,18 @@
 .dc-grad { display: flex; flex-direction: column; gap: var(--space-xs); padding: var(--space-xs) 0 var(--space-xs) var(--space-sm); border-left: 2px solid var(--cl-elev-hairline); }
 .dc-grad-preview { block-size: 14px; border-radius: var(--radius-sm); border: 1px solid var(--cl-elev-hairline); background-size: 100% 100%; }
 .dc-stops { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--space-xs); min-width: 0; }
-.dc-stop { position: relative; display: inline-flex; }
+.dc-stop { display: inline-flex; align-items: center; gap: var(--space-2xs); }
 .dc-stop-drop {
-    position: absolute; inset-block-start: -6px; inset-inline-end: -6px; inline-size: 16px; block-size: 16px;
+    inline-size: 20px; block-size: 20px; flex: none;
     display: grid; place-items: center; padding: 0; border-radius: 50%; font-size: 9px; cursor: pointer;
     background: var(--cl-elev-2, var(--bg-secondary)); color: var(--text-secondary); border: 1px solid var(--cl-elev-hairline);
 }
 .dc-stop-drop:hover { color: var(--cl-error-pale); border-color: var(--cl-error); }
 .dc-stop-add { padding-inline: var(--space-sm); }
 .dc-grad input[type="range"] { accent-color: var(--accent); }
-html.cl-mobile .dc-stop-drop { inline-size: 22px; block-size: 22px; inset-block-start: -9px; inset-inline-end: -9px; }
+html.cl-mobile .dc-stop-drop { inline-size: 28px; block-size: 28px; font-size: 11px; }
+/* the code box is touch-height on a phone; the swatch matches it */
+html.cl-mobile .dc-color { inline-size: 40px; block-size: 40px; }
 
 /* ---- who says what ---- */
 .dc-seg-list { display: flex; flex-direction: column; gap: var(--space-xs); max-height: 60vh; overflow-y: auto; }
