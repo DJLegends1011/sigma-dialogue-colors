@@ -59,12 +59,19 @@ export function pairSegments(root, segments, onMatch) {
     return paired;
 }
 
-/** Puts each attributed segment's speaker class on its element; answers how many it painted. */
-export function paintBody(root, segments, classFor) {
+/**
+ * Puts each attributed segment's speaker class on its element, and its colour as a color attribute
+ * when colorFor answers one; answers how many it painted. A color attribute draws nothing on a span
+ * (the class colours it); it is there for a reader of the body's own colours, such as Breeze TTS's
+ * speech rules.
+ */
+export function paintBody(root, segments, classFor, colorFor = null) {
     let painted = 0;
     pairSegments(root, segments, (seg, el) => {
         if (!seg.assignment?.key) return;
         el.classList.add('dc-q', classFor(seg.assignment.key));
+        const hex = colorFor?.(seg.assignment.key);
+        if (typeof hex === 'string' && /^#[0-9a-f]{6}$/i.test(hex)) el.setAttribute('color', hex.toLowerCase());
         painted++;
     });
     return painted;
